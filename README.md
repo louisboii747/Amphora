@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" width="128" height="128" alt="Amphora logo: an ivory wine vessel on a burgundy rounded square">
+</p>
+
 <h1 align="center">Amphora</h1>
 
 <p align="center"><strong>Windows games, on your Mac.</strong></p>
