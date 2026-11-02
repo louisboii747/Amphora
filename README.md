@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="128" height="128" alt="Amphora logo: an ivory wine vessel on a burgundy rounded square">
+  <img src="docs/assets/logo.webp" width="128" height="128" alt="Amphora app icon: an ivory ceramic amphora above layered rose-coloured glass waves on burgundy">
 </p>
 
 <h1 align="center">Amphora</h1>
@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/platform-macOS-242424?style=flat-square&amp;logo=apple&amp;logoColor=white" alt="Platform: macOS">
   <img src="https://img.shields.io/badge/Apple%20Silicon-initial%20target-242424?style=flat-square" alt="Initial target: Apple Silicon">
   <img src="https://img.shields.io/badge/price-free-242424?style=flat-square" alt="Planned price: free">
-  <img src="https://img.shields.io/badge/licence-undecided-646464?style=flat-square" alt="Licence not yet selected">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-242424?style=flat-square" alt="MIT Licence"></a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
   <a href="#compatibility">Compatibility</a> ·
   <a href="#roadmap">Roadmap</a> ·
   <a href="#development">Development</a> ·
-  <a href="#licensing">Licensing</a>
+  <a href="#licence">Licence</a>
 </p>
 
 > [!IMPORTANT]
@@ -145,11 +145,11 @@ As the project grows, architecture notes, reproducible bug reports and compatibi
 
 Free of charge does not mean that every game, launcher or dependency is free. Users will still need legitimate copies of their games, and some compatibility components may have separate licensing or distribution restrictions.
 
-## Licensing
+## Licence
 
-**A software licence has not yet been chosen or added to this repository.** The project's intended free price and its eventual source-code licence are separate decisions. Until a licence is published, do not assume permission to redistribute or relicense the code.
+Amphora is released under the [MIT Licence](LICENSE), with copyright held by Louis Hinchliffe. The licence allows you to use, modify and redistribute the project, including in commercial software, as long as you preserve its copyright and licence notices. The full terms are in the `LICENSE` file.
 
-Amphora will depend on software created by other people and organisations. Any future releases will need to identify third-party components, preserve their required notices and comply with their terms. We will make the project's own licensing choice explicit before inviting outside code contributions or shipping a public build.
+Amphora itself is intended to remain free to use. Its MIT licence applies to the code in this repository, not automatically to the Wine builds, graphics translation layers, game launchers or other third-party components that may be used later. Their own notices, licence obligations and distribution restrictions will be documented as they are introduced.
 
 ## Following the project
 
