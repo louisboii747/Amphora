@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.webp" width="128" height="128" alt="Amphora app icon: an ivory ceramic amphora above layered rose-coloured glass waves on burgundy">
+  <img src="docs/assets/logo.svg" width="128" height="128" alt="Amphora app icon: an ivory ceramic amphora behind rose-coloured glass waves on burgundy, with transparent rounded corners">
 </p>
 
 <h1 align="center">Amphora</h1>
