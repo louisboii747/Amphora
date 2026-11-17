@@ -9,8 +9,11 @@ struct AmphoraApp: App {
 
     var body: some Scene {
         Window("Amphora", id: "main") {
-            ShellView(navigation: dependencies.navigation, appearance: $appearance)
+            ShellView(
+                navigation: dependencies.navigation, runtimeSelection: dependencies.runtimeSelection, appearance: $appearance
+            )
                 .preferredColorScheme(appearance.colorScheme)
+                .onAppear { appDelegate.runtimeSelection = dependencies.runtimeSelection }
         }
         .defaultSize(width: 960, height: 640)
         .windowResizability(.contentMinSize)
@@ -22,7 +25,18 @@ struct AmphoraApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    weak var runtimeSelection: WineRuntimeSelection?
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let runtimeSelection, runtimeSelection.isChecking else { return .terminateNow }
+        Task {
+            await runtimeSelection.cancelAndWait()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }

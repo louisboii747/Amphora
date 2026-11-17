@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ShellView: View {
     @Bindable var navigation: AppNavigation
+    let runtimeSelection: WineRuntimeSelection
     @Binding var appearance: AppAppearance
 
     var body: some View {
@@ -25,7 +26,7 @@ struct ShellView: View {
         case .bottles:
             BottlesView()
         case .settings:
-            SettingsView(appearance: $appearance)
+            SettingsView(runtimeSelection: runtimeSelection, appearance: $appearance)
         }
     }
 }

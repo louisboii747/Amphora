@@ -28,7 +28,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Amphora is at the beginning of development.** This repository now contains a buildable native macOS shell with Library and Bottles empty states and an appearance control in Settings. It does not contain a Wine integration or a downloadable release. Everything described below is a design goal unless explicitly marked as implemented. No game compatibility claims have been tested or established.
+> **Amphora is at the beginning of development.** This repository contains a native macOS shell, appearance settings and an experimental Wine executable version check. Arbitrary external Wine execution is not established under the current App Sandbox, and no Wine build or downloadable release is included. Everything described below is a design goal unless explicitly marked as implemented. No game compatibility claims have been tested or established.
 
 ## The idea
 
@@ -108,6 +108,7 @@ Amphora will be developed in small, reviewable steps. A milestone is complete on
 | :--- | :--- | :--- |
 | Project foundation | Establish the repository, document the direction, and agree on the first architecture decisions. | Implemented |
 | Native app shell | Create a minimal macOS application with a clear separation between interface and runtime management. | Implemented; manual accessibility and macOS 15 verification remain |
+| Runtime detection and validation | Select an executable, inspect the file and attempt a bounded version command with meaningful results. | Implemented as an experimental check; external execution is restricted and real Wine remains unverified |
 | First Windows executable | Install or select a Wine runtime, launch a basic Windows executable and capture errors reliably. | Planned |
 | Bottle lifecycle | Create, inspect, configure and remove isolated Wine environments safely. | Planned |
 | Game installation and library | Persist installed games and provide a usable launch experience. | Planned |
@@ -118,7 +119,7 @@ These milestones are not release dates. More detailed priorities will come from 
 
 ## Development
 
-The first milestone is a native SwiftUI application with a NavigationSplitView, Library and Bottles empty states, appearance settings, shared navigation state and native menu commands. No Wine, graphics backend, database, updater or other external dependency is included. No game or bottle actions are simulated.
+The application has a native NavigationSplitView, Library and Bottles empty states, appearance settings, shared navigation state and an experimental runtime version check. No Wine builds, graphics backends, databases, updaters or external dependencies are included. No game or bottle actions are simulated.
 
 Requirements:
 
@@ -152,7 +153,7 @@ xcodebuild -project Amphora.xcodeproj -scheme Amphora \
   -resultBundlePath TestArtifacts/Foundation.xcresult test
 ~~~
 
-Use a fresh result-bundle path for each run; xcodebuild will not overwrite an existing bundle. The shared scheme runs Swift Testing navigation tests and XCTest UI tests, including appearance persistence across launches. To run just the application-state tests, add `-only-testing:AmphoraTests` to the test command. UI attachments include each destination in the selected app appearance, plus Settings and Library in System, Light and Dark modes; inspect the rendered results as well as the assertions.
+Use a fresh result-bundle path for each run; xcodebuild will not overwrite an existing bundle. The shared scheme runs Swift Testing navigation, runtime and real process-lifecycle tests, plus XCTest UI tests for appearance and the native runtime picker. To run just the unit tests, add `-only-testing:AmphoraTests` to the test command. UI attachments include native destinations, appearance choices and a real version-command failure; inspect the rendered results as well as the assertions.
 
 To build and open the local app in one step:
 
@@ -162,7 +163,15 @@ To build and open the local app in one step:
 
 The script stops an existing Amphora process, builds the same project and scheme, and opens `DerivedData/Build/Products/Debug/Amphora.app`. Optional `--verify`, `--debug`, `--logs` and `--telemetry` modes support local investigation. Telemetry mode filters the app's subsystem; no custom telemetry is implemented in this milestone.
 
-In the app, use the sidebar or Command-1, Command-2 and Command-3 to navigate. Command-comma opens the same Settings destination. File > Show Amphora (Command-0) reopens the main window. Settings offers System, Light and Dark appearance choices, applied to the whole window and saved across launches. System is the default and follows macOS; there are no runtime or game preferences yet.
+In the app, use the sidebar or Command-1, Command-2 and Command-3 to navigate. Command-comma opens the same Settings destination. File > Show Amphora (Command-0) reopens the main window. Settings offers System, Light and Dark appearance choices, applied to the whole window and saved across launches. System is the default and follows macOS.
+
+### Experimental Wine runtime check
+
+In Settings > Wine Runtime, choose a trusted Wine executable. Amphora checks the selected file and attempts to run it with the single argument `--version`. It reports the recognized version only after a normal, successful exit. Launch errors, unexpected output, signals and failed exits remain unverified. The process has a five-second monitored execution timeout and a 64 KiB limit on each output stream. Cancel and replacement wait for cleanup; normal Quit also waits for the active probe. Selection is session-only and is not saved across app launches.
+
+App Sandbox remains enabled. The added permission is read-only access to files chosen through the native picker. This is not general execution permission: a local executable fixture ran through the same service in a separate command-line diagnostic, but failed to launch after selection in the sandboxed app with a misleading file-not-found error. A system executable did launch and its real failed version command was captured correctly. This is a documented integration blocker for arbitrary external Wine executables, not a working Wine/game integration. No actual Wine binary has been validated. See the [runtime architecture and validation record](docs/ARCHITECTURE.md#runtime-selection-and-validation) for exact observations and limits.
+
+A version response does not authenticate the executable or establish game compatibility. No runtime is downloaded, copied into the app, re-signed or modified; no bottles or Windows processes are created.
 
 The original SVG logo remains the branding source. Regenerate its checked-in app-icon and sidebar assets using only Apple's frameworks:
 

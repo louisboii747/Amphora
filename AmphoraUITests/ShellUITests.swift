@@ -2,6 +2,38 @@ import XCTest
 
 @MainActor
 final class ShellUITests: XCTestCase {
+    func testRuntimePickerAndRealProcessFailure() {
+        let app = XCUIApplication()
+        app.launch()
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["runtime.choose"].click()
+        let panel = app.windows["open-panel"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        let path = app.textFields["PathTextField"]
+        XCTAssertTrue(path.waitForExistence(timeout: 5))
+        path.typeText("/usr/bin/printf")
+        app.typeKey(.return, modifierFlags: [])
+        panel.buttons["Check Version"].click()
+
+        XCTAssertTrue(app.staticTexts["runtime.failed"].waitForExistence(timeout: 8))
+        let message = app.staticTexts["runtime.error"]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        let description = [message.label, message.value as? String ?? ""].joined(separator: " ")
+        XCTAssertTrue(description.contains("exited with status 1"), description)
+        XCTAssertTrue(app.buttons["runtime.checkAgain"].exists)
+        let screenshot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        screenshot.name = "Runtime-real-process-failure"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        app.buttons["runtime.choose"].click()
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        panel.buttons["Cancel"].click()
+        XCTAssertTrue(app.staticTexts["runtime.failed"].waitForExistence(timeout: 5))
+        app.terminate()
+    }
+
     func testAppearancePersistsAcrossLaunches() {
         let app = XCUIApplication()
         app.launch()

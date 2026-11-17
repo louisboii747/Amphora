@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    let runtimeSelection: WineRuntimeSelection
     @Binding var appearance: AppAppearance
 
     var body: some View {
@@ -19,6 +20,8 @@ struct SettingsView: View {
             } footer: {
                 Text("Choose Light or Dark, or follow your Mac’s appearance with System.")
             }
+
+            WineRuntimeSection(selection: runtimeSelection)
         }
         .formStyle(.grouped)
     }

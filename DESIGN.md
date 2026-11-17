@@ -52,6 +52,7 @@ Use standard macOS rows, focus rings, selection, toolbar and window controls. Pr
 - Standard menu commands for navigation, Settings and reopening the main window.
 - Existing logo for the Dock icon and a decorative sidebar mark.
 - Native grouped Settings form with a segmented System, Light and Dark appearance control.
+- Wine Runtime section with one native executable picker, selectable path, progress, cancellation and an honest version-check result. Keep errors and reported versions readable; do not imply game compatibility or hide sandbox failures.
 
 ## Do's and Don'ts
 
