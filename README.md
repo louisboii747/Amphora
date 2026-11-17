@@ -28,7 +28,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Amphora is at the beginning of development.** This repository does not yet contain a runnable macOS app, a Wine integration, or a downloadable release. Everything described below is a design goal unless explicitly marked as implemented. No game compatibility claims have been tested or established.
+> **Amphora is at the beginning of development.** This repository now contains a buildable native macOS shell with Library and Bottles empty states and an appearance control in Settings. It does not contain a Wine integration or a downloadable release. Everything described below is a design goal unless explicitly marked as implemented. No game compatibility claims have been tested or established.
 
 ## The idea
 
@@ -87,11 +87,11 @@ This is a proposed user experience. There is no working implementation of these 
 
 ## Compatibility
 
-The initial development target is **Apple Silicon Macs**. Exact minimum macOS and Xcode versions will be selected when the first application target is created and tested. Until then, any hardware or game support claims would be premature.
+The native application foundation targets **Apple Silicon Macs running macOS 15 or later**, using Swift 6. This establishes the application's build target, not Windows game compatibility.
 
 | Area | Current position |
 | :--- | :--- |
-| Apple Silicon | Intended first development and testing platform; no release available. |
+| Apple Silicon | Native application shell implemented; no downloadable release available. |
 | Intel Macs | Not part of the initial target. Future support is undecided. |
 | Windows games | No games have been verified through Amphora yet. |
 | DirectX and Vulkan translation | Under evaluation; backend support and licensing have not been finalised. |
@@ -106,8 +106,8 @@ Amphora will be developed in small, reviewable steps. A milestone is complete on
 
 | Milestone | Scope | Status |
 | :--- | :--- | :--- |
-| Project foundation | Establish the repository, document the direction, and agree on the first architecture decisions. | In progress |
-| Native app shell | Create a minimal macOS application with a clear separation between interface and runtime management. | Planned |
+| Project foundation | Establish the repository, document the direction, and agree on the first architecture decisions. | Implemented |
+| Native app shell | Create a minimal macOS application with a clear separation between interface and runtime management. | Implemented; manual accessibility and macOS 15 verification remain |
 | First Windows executable | Install or select a Wine runtime, launch a basic Windows executable and capture errors reliably. | Planned |
 | Bottle lifecycle | Create, inspect, configure and remove isolated Wine environments safely. | Planned |
 | Game installation and library | Persist installed games and provide a usable launch experience. | Planned |
@@ -118,14 +118,59 @@ These milestones are not release dates. More detailed priorities will come from 
 
 ## Development
 
-There is **no Xcode project, Swift package or buildable application yet**, so there are no valid build and test commands to run. The current repository is a starting point for design and implementation. Once the native shell lands, this section will include verified requirements, commands and setup instructions.
+The first milestone is a native SwiftUI application with a NavigationSplitView, Library and Bottles empty states, appearance settings, shared navigation state and native menu commands. No Wine, graphics backend, database, updater or other external dependency is included. No game or bottle actions are simulated.
 
-You can clone the repository to follow along:
+Requirements:
+
+- An Apple Silicon Mac running macOS 15 or later.
+- Xcode 16 or later, with its macOS SDK and command-line tools selected. Swift 6 language mode is configured in the project.
+- A graphical macOS login session for UI tests. macOS may request permission for developer UI automation.
+
+The foundation was built and tested with Xcode 27.2, Swift 6.4.2 and macOS 27.2.1 on arm64. Xcode 16 and the macOS 15 runtime are the intended baseline and have not been exercised here. Local builds use ad hoc signing with no development team required; distribution signing and notarization are not configured.
+
+Clone the repository, then open `Amphora.xcodeproj`, select the shared **Amphora** scheme and **My Mac**, and use Product > Run or Product > Test:
 
 ~~~sh
 git clone https://github.com/louisboii747/Amphora.git
 cd Amphora
 ~~~
+
+Build from the repository root:
+
+~~~sh
+xcodebuild -project Amphora.xcodeproj -scheme Amphora \
+  -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath DerivedData build
+~~~
+
+Run the unit and UI tests:
+
+~~~sh
+xcodebuild -project Amphora.xcodeproj -scheme Amphora \
+  -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath DerivedData \
+  -resultBundlePath TestArtifacts/Foundation.xcresult test
+~~~
+
+Use a fresh result-bundle path for each run; xcodebuild will not overwrite an existing bundle. The shared scheme runs Swift Testing navigation tests and XCTest UI tests, including appearance persistence across launches. To run just the application-state tests, add `-only-testing:AmphoraTests` to the test command. UI attachments include each destination in the selected app appearance, plus Settings and Library in System, Light and Dark modes; inspect the rendered results as well as the assertions.
+
+To build and open the local app in one step:
+
+~~~sh
+./script/build_and_run.sh
+~~~
+
+The script stops an existing Amphora process, builds the same project and scheme, and opens `DerivedData/Build/Products/Debug/Amphora.app`. Optional `--verify`, `--debug`, `--logs` and `--telemetry` modes support local investigation. Telemetry mode filters the app's subsystem; no custom telemetry is implemented in this milestone.
+
+In the app, use the sidebar or Command-1, Command-2 and Command-3 to navigate. Command-comma opens the same Settings destination. File > Show Amphora (Command-0) reopens the main window. Settings offers System, Light and Dark appearance choices, applied to the whole window and saved across launches. System is the default and follows macOS; there are no runtime or game preferences yet.
+
+The original SVG logo remains the branding source. Regenerate its checked-in app-icon and sidebar assets using only Apple's frameworks:
+
+~~~sh
+swift script/generate_brand_assets.swift
+~~~
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for state ownership, planned runtime boundaries, graphics evaluation and licensing considerations, and [DESIGN.md](DESIGN.md) for the native UI direction. Build and test success does not establish VoiceOver usability, macOS 15 behaviour, release signing or game compatibility; those require their own verification.
 
 ### Technical direction
 
