@@ -2,6 +2,22 @@ import XCTest
 
 @MainActor
 final class ShellUITests: XCTestCase {
+    func testWineStableVersion() throws {
+        guard let executable = ProcessInfo.processInfo.environment["AMPHORA_WINE_STABLE"] else {
+            throw XCTSkip("Set TEST_RUNNER_AMPHORA_WINE_STABLE to the verified Wine 11.0 executable")
+        }
+        let app = XCUIApplication()
+        app.launch()
+        defer { app.terminate() }
+        app.typeKey(",", modifierFlags: .command)
+        choose(executable, in: app)
+        guard app.staticTexts["runtime.checked"].waitForExistence(timeout: 8) else {
+            let error = app.staticTexts["runtime.error"]
+            return XCTFail(error.exists ? error.label : "Wine version check did not complete")
+        }
+        XCTAssertTrue(app.staticTexts["wine-11.0"].exists)
+    }
+
     func testExternalARM64Probe() throws {
         guard let path = ProcessInfo.processInfo.environment["AMPHORA_FIXTURE_DIR"] else {
             throw XCTSkip("Run script/test_runtime.sh to stage the ARM64 fixture")

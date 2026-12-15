@@ -4,7 +4,7 @@
 
 Amphora provides a native macOS application foundation and an experimental, user-selected Wine version check. It targets macOS 15 and later on Apple Silicon, uses Swift 6 language mode and strict concurrency checking, and has no external dependencies. The committed Xcode project and shared Amphora scheme are the build entry points. No project generator or package manager is required.
 
-The application presents Library and Bottles as native empty destinations, plus Settings with appearance and Wine Runtime sections. It can inspect a chosen executable and attempt its version command. It does not automatically discover or download Wine, install games, create bottles, launch Windows processes, persist a library or claim game compatibility. One external ARM64 fixture has run in a scoped directory under App Sandbox. Real Wine remains unverified.
+The application presents Library and Bottles as native empty destinations, plus Settings with appearance and Wine Runtime sections. It can inspect a chosen executable and attempt its version command. It does not automatically discover or download Wine, install games, create bottles, launch Windows processes, persist a library or claim game compatibility. The ordinary sandboxed app ran an ARM64 fixture and reported `wine-11.0` from a scoped Intel Wine installation under Rosetta. The Wine executable failed a separate Gatekeeper assessment. See [Wine validation](WINE_VALIDATION.md) for provenance, dependencies, signing, reproduction and limits.
 
 ## Structure and ownership
 
@@ -138,6 +138,32 @@ For a future managed runtime, evaluate a versioned directory under this root wit
 
 Future bottle operations must define storage ownership and access rules before creating or removing user data. Persistence belongs behind application operations, separate from view state. No database format or package has been selected. Avoid passing untrusted game paths or arguments through a shell; a future process launcher should use explicit executable URLs and argument arrays.
 
+## Planned Runtime Manager and Setup Assistant
+
+This is a design proposal. Today the user chooses a file in Settings and the detector checks its version. No managed installation or onboarding runs.
+
+### First launch
+
+A native Setup Assistant in the main window should quietly check the Mac first. If a verified compatible installation is ready, go straight to Library. Otherwise show one recommended setup with download size, required space, publisher and any required licence or system approval. Use one primary Continue action, an option to defer and an expandable details view. Keep ordinary setup independent of Homebrew, Terminal and finding a Wine binary. Use the system type, materials, spacing and controls in [DESIGN.md](../DESIGN.md), keyboard navigation and VoiceOver announcements for phase changes.
+
+During setup, show the current component, bytes transferred and determinate progress when totals are known. Use a system activity indicator for checks without a measurable total. Let the user cancel, retry a failed step or return later. Explain failures in plain language with a specific next action. Offer diagnostic details separately. Only report readiness after verification.
+
+### Ownership and resolution
+
+AppDependencies should inject a Runtime Manager actor into a main-actor setup model. The actor owns the installation transaction and exposes progress and outcomes. SwiftUI renders that state and sends actions. Keep WineRuntimeDetector and ProcessRunning responsible for the bounded version check.
+
+1. Detect the hardware architecture independently of the current process, macOS version and build, GPU and Metal capabilities, available storage and whether required translated execution works. Recheck after OS changes. If translation is required and supported, use Apple's system approval flow. If unavailable, choose a verified native alternative or explain the incompatibility.
+2. Resolve a signed catalogue against those capabilities. Pin exact Wine, library and graphics versions with compatible architectures, OS ranges, dependency edges, byte sizes, hashes, expected signers and licence metadata. Reject conflicts, missing dependencies and cycles before downloading. Reuse verified components.
+3. Automatically select the highest-priority tested backend matching the GPU, OS, Wine build and required graphics APIs. Include any translation dependencies in the resolved plan. Only fall back to an eligible tested combination. Report unsupported configurations explicitly and allow future per-game overrides.
+
+### Installation and recovery
+
+The current read-only runtime grant cannot install updates. A future installer needs a separate, narrowly authorised write path and authenticated requests restricted to approved catalogue entries. Keep the ordinary app read-only. Isolate staging from active versions, reject archive traversal and escaping links, preserve quarantine and verify catalogue freshness, archive integrity, nested code identities and system policy before execution. Retain a receipt with versions, hashes and notices.
+
+Persist each transaction phase. Cancel transfers cooperatively and discard incomplete extraction. Retry transient failures with bounded backoff and revalidate any resumed bytes. Stop on trust failures. On restart reconcile the journal with disk, discard invalid staging and offer to resume the last safe step. Never remove a working version to make room automatically.
+
+Publish complete immutable version directories and probe the final path from the ordinary app before atomically switching the active receipt. Require the expected version and separate dependency and backend checks. Keep the previous verified compatible version for rollback if activation or later health checks fail. Apply the same checks to updates and rollback, honour revocations and retain versions pinned by running processes or future bottles. Keep user data separate from replaceable runtime files.
+
 ## Planned graphics backends
 
 WineD3D, DXVK and DXMT remain evaluation candidates from the product vision. D3DMetal is also a possible future integration subject to Apple's terms. No backend is bundled, selected, detected or promised by the current app. Merely offering a backend in a menu would not establish compatibility.
@@ -160,8 +186,8 @@ Unit tests exercise navigation and container ownership, plus invalid URLs, missi
 
 UI tests exercise real sidebar clicks, shortcuts, Settings, window reopening and appearance persistence. The system-tool UI test selects `/usr/bin/printf` through NSOpenPanel, verifies the real process's failed version result and checks that cancelling a later picker preserves that result.
 
-Run `./script/test_runtime.sh` for both suites including the ARM64 integration test. The script compiles the local fixture in a unique private directory, verifies its signature, creates two alternate names for failure and cancellation, and removes the files on exit. Only the UI test reads the fixture directory from the test runner environment. Without staging, that case skips. To focus on it, pass `-only-testing:AmphoraUITests/ShellUITests/testExternalARM64Probe`.
+Run `./script/test_runtime.sh` for both suites including the ARM64 integration test. The separate [Wine Stable picker test](WINE_VALIDATION.md#repeat-the-developer-check) skips unless explicitly given a trusted local executable via TEST_RUNNER_AMPHORA_WINE_STABLE. The script compiles the local fixture in a unique private directory, verifies its signature, creates two alternate names for failure and cancellation, and removes the files on exit. Only the UI test reads the fixture directory from the test runner environment. Without staging, that case skips. To focus on it, pass `-only-testing:AmphoraUITests/ShellUITests/testExternalARM64Probe`.
 
 The picker test checks the exact stdout version on success, both streams on exit 23 and cancellation of a slow invocation. The runner tests independently check launch failure and child termination by PID. The fixture only accepts `--version`. Its output deliberately resembles Wine to exercise the parser.
 
-Manually verify appearance, VoiceOver reading order, full keyboard access, increased contrast, reduced transparency, window resizing and system appearance changes on the minimum supported macOS version. Build success on a newer SDK does not prove those behaviours on macOS 15. No game, runtime or graphics behaviour can be validated by these foundation tests.
+Manually verify appearance, VoiceOver reading order, full keyboard access, increased contrast, reduced transparency, window resizing and system appearance changes on the minimum supported macOS version. Build success on a newer SDK does not prove those behaviours on macOS 15. The runtime tests cover version probing only. They provide no evidence of game or graphics compatibility.

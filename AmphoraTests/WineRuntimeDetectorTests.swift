@@ -72,6 +72,20 @@ struct WineRuntimeDetectorTests {
         }
     }
 
+    @Test func preservesLoaderFailureEvenWithVersionOutput() async throws {
+        let diagnostic = "dyld: Library not loaded: @rpath/libwine.dylib"
+        try await withExecutable { url in
+            let detector = WineRuntimeDetector(runner: StubRunner { _, _, _ in
+                ProcessOutput(standardOutput: "wine-11.0", standardError: diagnostic, exitCode: 6, wasSignalled: true)
+            })
+            await #expect(throws: WineRuntimeError.unsuccessfulExit(
+                code: 6, wasSignalled: true, diagnostics: diagnostic + "\nwine-11.0"
+            )) {
+                try await detector.validate(url)
+            }
+        }
+    }
+
     @Test func rejectsSignalTermination() async throws {
         try await withExecutable { url in
             let detector = WineRuntimeDetector(runner: StubRunner { _, _, _ in

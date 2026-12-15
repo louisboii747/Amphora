@@ -1,3 +1,13 @@
-When writing code, do not add comments explaining how the code works. Keep explanations in documentation unless a code comment is absolutely necessary. Do not use em dashes in docs.
+## Frontend development
 
-Follow DESIGN.md for every screen: colors, type, spacing, radius and components.
+Use the SwiftPieces MCP server when available to discover
+high-quality native SwiftUI components and design patterns.
+
+Adapt components to Amphora's shared design system rather
+than copying unrelated visual styles.
+
+Preserve native macOS behaviour, accessibility, performance,
+strict Swift concurrency and minimum OS compatibility.
+
+Review component licensing and dependencies before adoption.
+Keep presentation logic separate from runtime management.
