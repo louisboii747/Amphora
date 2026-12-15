@@ -4,7 +4,7 @@
 
 Amphora provides a native macOS application foundation and an experimental, user-selected Wine version check. It targets macOS 15 and later on Apple Silicon, uses Swift 6 language mode and strict concurrency checking, and has no external dependencies. The committed Xcode project and shared Amphora scheme are the build entry points. No project generator or package manager is required.
 
-The application presents Library and Bottles as native empty destinations, plus Settings with appearance and Wine Runtime sections. It can inspect a chosen executable and attempt its version command. It does not automatically discover or download Wine, install games, create bottles, launch Windows processes, persist a library or claim game compatibility. Arbitrary external runtime execution is not established under the current sandbox.
+The application presents Library and Bottles as native empty destinations, plus Settings with appearance and Wine Runtime sections. It can inspect a chosen executable and attempt its version command. It does not automatically discover or download Wine, install games, create bottles, launch Windows processes, persist a library or claim game compatibility. One external ARM64 fixture has run in a scoped directory under App Sandbox. Real Wine remains unverified.
 
 ## Structure and ownership
 
@@ -18,7 +18,7 @@ The application presents Library and Bottles as native empty destinations, plus 
 | `Amphora/Runtime/` | File validation, Wine version parsing, process execution and the injected ProcessRunning test boundary. |
 | `Amphora/UI/Shell/` | Split view, sidebar, presentation labels and native menu commands. |
 | `Amphora/UI/Library/`, `Bottles/`, `Settings/` | Empty states and the native appearance/runtime settings form and file picker. |
-| `Amphora/Resources/` | Asset catalogue and the application's sandbox entitlement. |
+| `Amphora/Resources/` | Asset catalogue and the application's sandbox entitlements. |
 | `AmphoraTests/` | Swift Testing coverage for navigation, runtime validation, process lifecycle and selection ownership. |
 | `AmphoraUITests/` | XCTest coverage for navigation, appearance, window reopening and real picker/process error handling. |
 | `script/` | Local build/run entry point and reproducible brand asset generation. |
@@ -79,19 +79,62 @@ This is a bounded version probe, not a Wine process manager. Detached descendant
 
 ### Sandbox and security
 
-App Sandbox remains enabled. The only added permission is `com.apple.security.files.user-selected.read-only`, for files chosen through the native panel. There are no broad file exceptions, write permissions, network permissions, executable-writing entitlement, unsandboxed helper, quarantine changes or modifications to the selected executable.
+For [issue #1](https://github.com/louisboii747/Amphora/issues/1), the direct-distribution prototype keeps App Sandbox and the existing user-selected read-only grant. It adds one [temporary file exception](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html) to the app target in Debug and Release.
 
-Apple documents that [Process children inherit the parent sandbox](https://developer.apple.com/documentation/foundation/process), and that [user-selected read-only access](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.files.user-selected.read-only) grants file access. The [sandbox inheritance reference](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/EnablingAppSandbox.html) distinguishes static rights from rights granted after launch. A file picker grant is not treated as a general execution permission or proof that a Wine child can access neighboring libraries and resources. The executable-writing entitlement described in that reference is not a fix for launching arbitrary existing runtimes.
+| Entitlement | Sole home-relative entry |
+| :--- | :--- |
+| `com.apple.security.temporary-exception.files.home-relative-path.read-only` | `/Library/Application Support/io.github.louisboii747.Amphora/Runtimes/` |
 
-The actual local experiment on macOS 27.2.1 used an arm64 C fixture at `/private/tmp/amphora-runtime-probe/wine fixture`. It accepted only `--version` and printed `wine-0.0.0 (Amphora test fixture, not Wine)`:
+This is the user's real home directory outside the sandbox container. The trailing slash scopes static read access to the whole subtree, including files the user never selects. Keep unrelated data out of it. The app gains no new write grant. It never stages or discovers binaries. The user still selects a trusted executable and the existing ProcessRunning implementation launches it in place. No helper, network grant, executable-writing permission, quarantine change, signing override or runtime exception for JIT or library validation is required.
 
-1. The fixture executed successfully from the terminal.
-2. The same production detector and runner, compiled into a separate temporary command-line diagnostic, returned that version successfully. The Amphora app's entitlements were not changed for this comparison.
-3. Selecting the fixture through Amphora's native panel allowed metadata checks but Process.run failed with NSCocoaErrorDomain code 4 and the system message that the file did not exist. The file still existed and ran through the command-line diagnostic. Amphora displayed "Runtime not verified".
-4. Selecting `/usr/bin/printf` through the same panel successfully launched a real child, captured its `--version` rejection on stderr and reported exit status 1 as unverified.
-5. Inspection of the signed app confirmed app-sandbox and user-selected.read-only, plus the existing Debug get-task-allow entitlement. A targeted unified-log search did not capture a matching sandbox violation, so an exact sandbox subrule is not asserted.
+Apple documents [sandbox inheritance for Process children](https://developer.apple.com/documentation/foundation/process) and distinguishes [static rights from dynamic grants](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/EnablingAppSandbox.html). The panel let Amphora read metadata. In this experiment only the static directory exception enabled the external fixture to start. This is an observed effect of a temporary read entitlement on one OS version. Apple does not promise general execution rights through this key. A child still inherits sandbox restrictions and could access sensitive app-container data. The directory is neither an executable allowlist nor a trust boundary. Other processes running as the user could replace a file between checks or before Check Again.
 
-The difference is consistent with the documented sandbox restrictions. It is an integration blocker for promising arbitrary external Wine execution, not grounds to disable sandboxing or reinterpret an error as success. No actual Wine installation was found in PATH or the checked Homebrew, `/usr/local/bin` and common Applications locations, so no real Wine binary was tested. Future runtime distribution, dependent-file access, architecture, signing and process management need an explicit design and real Wine testing before a supported integration can be claimed.
+#### Ordinary build verification
+
+The comparison used macOS 27.2.1 (26B131), arm64, Xcode 27.3 (27C47) and Swift 6.4.4. The thin arm64 C executable had a linker-generated ad hoc signature. Both ordinary Debug apps were signed ad hoc without a team, with App Sandbox, user-selected read-only and Debug get-task-allow. The only policy difference was the entry above. Settings ran the same fixture through NSOpenPanel, WineRuntimeDetector and FoundationProcessRunner.
+
+| Build and location | Result |
+| :--- | :--- |
+| Terminal, `/private/tmp` | Printed the fixture version, exit 0 |
+| Original app, `/private/tmp` or container Application Support | Metadata readable, launch failed |
+| Original entitlements, external Runtimes subdirectory | Same launch failure |
+| Scoped exception, same external path and binary | Version command completed with `wine-0.0.0 (Amphora ARM64 fixture)` |
+| Scoped exception, original `/private/tmp` path | Same launch failure |
+
+The failure was `NSCocoaErrorDomain 4: The file “wine fixture” doesn’t exist.` The file remained present. The comparison isolates the entitlement's effect without identifying a specific sandbox denial rule.
+
+To repeat with the normal build, run these commands from the repository root and select each printed path via Settings > Wine Runtime > Choose Wine Executable (Command-Shift-G).
+
+```sh
+root="$HOME/Library/Application Support/io.github.louisboii747.Amphora/Runtimes"
+mkdir -p "$root"
+inside="$(mktemp -d "$root/probe.XXXXXX")"
+outside="$(mktemp -d /private/tmp/amphora.XXXXXX)"
+xcrun --sdk macosx clang -arch arm64 AmphoraUITests/RuntimeFixture.c -o "$outside/wine fixture"
+cp "$outside/wine fixture" "$inside/wine fixture"
+codesign -dv "$inside/wine fixture"
+"$outside/wine fixture" --version
+./script/build_and_run.sh --verify
+codesign -d --entitlements - DerivedData/Build/Products/Debug/Amphora.app
+printf '%s\n' "$inside/wine fixture" "$outside/wine fixture"
+```
+
+For the original policy, use `git show cee8c9b:Amphora/Resources/Amphora.entitlements > "$outside/original.entitlements"` and build with the following override. Quit the previous instance, open this app and select the same inside path. Remove the two temporary probe directories after comparing.
+
+```sh
+xcodebuild -project Amphora.xcodeproj -scheme Amphora -configuration Debug \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath DerivedData/control \
+  CODE_SIGN_ENTITLEMENTS="$outside/original.entitlements" build
+open DerivedData/control/Build/Products/Debug/Amphora.app
+```
+
+**XCTest can mask the blocker.** Xcode added a temporary absolute-path read-only exception for `/` and test-related Mach lookups to the test host. Even the original sandboxed UI test launched the fixture from `/private/tmp`. The signed-host unit test checks the scoped key separately. Repeat the ordinary build comparison whenever the policy, signing or OS changes.
+
+#### Distribution decision and limits
+
+Direct distribution lets us test this narrow grant without committing to Mac App Store approval. Removing App Sandbox would expand access for the entire app and its children. A separately signed XPC service could isolate a different policy but would need authenticated requests, strict executable selection and lifecycle handling. Neither is justified for this bounded check. Revisit isolation before running untrusted Windows code. If the temporary exception stops working, report the launch error and reassess the design. There is no automatic fallback.
+
+For a future managed runtime, evaluate a versioned directory under this root with an independently trusted installer, or a sealed runtime bundled with the signed app. The former permits independent updates but requires provenance checks, protection against path substitution and verification of the entire dependency tree. Bundling couples updates to the app and requires redistribution clearance. A future installer must verify expected publisher and integrity before use. Local ad hoc signatures authenticate no publisher. Preserve quarantine and test Gatekeeper on clean machines. No installer or signature trust policy is implemented.
 
 Future bottle operations must define storage ownership and access rules before creating or removing user data. Persistence belongs behind application operations, separate from view state. No database format or package has been selected. Avoid passing untrusted game paths or arguments through a shell; a future process launcher should use explicit executable URLs and argument arrays.
 
@@ -107,7 +150,7 @@ Amphora's code remains under the repository's MIT licence, with Louis Hinchliffe
 
 MIT licensing of Amphora does not grant rights to future Wine builds, graphics components, proprietary Apple software, launchers, artwork or games. Before adding any third-party component, review the exact upstream version, licence, source-availability obligations, attribution requirements, modification terms and redistribution conditions. In particular, availability as a download does not establish a right to bundle it. D3DMetal must not be treated as an MIT component or assumed redistributable. Record approved versions and notices alongside the implementation. These are engineering review requirements; no component-specific distribution clearance has been completed.
 
-The current targets use local ad hoc signing without a team identifier. Xcode disables hardened runtime for this local signing identity, even though the application target requests it. Local builds do not establish Developer ID signing, release hardened-runtime behaviour, notarization, Gatekeeper acceptance or release distribution. Those are later milestones.
+The current targets use local ad hoc signing without a team identifier. Both configurations request Hardened Runtime. Xcode 27.3 disabled it for ad hoc Debug. The local Release signature showed `adhoc,runtime` and passed strict signature verification, but still included `get-task-allow`. The ordinary Release app also returned the fixture version from the scoped path. Neither build establishes Developer ID signing, notarization, Gatekeeper acceptance or readiness for distribution. [Hardened Runtime](https://developer.apple.com/documentation/security/hardened-runtime) protects process integrity separately from sandbox access. For direct release, sign nested code and the app with appropriate Developer ID identities and secure timestamps, verify runtime flags on each executable, omit get-task-allow, and [notarize](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) and staple the distribution. Verify the runtime’s own library loading and signing requirements independently. The fixture exercises no third-party libraries, Rosetta, Wine server, bottle filesystem access or Windows software.
 
 ## Validation
 
@@ -115,22 +158,10 @@ Use the build and test commands in the [README](../README.md#development). The s
 
 Unit tests exercise navigation and container ownership, plus invalid URLs, missing/non-executable files, directories, exact URL/argument forwarding, Wine-style output on both streams, unsupported output, failed exits, signals, launch errors, cancellation and timeouts. Selection tests cover replacement, stale results and shutdown cleanup. Real subprocess tests verify literal arguments, both output streams, output limits, termination-resistant children, cancellation with PID-exit checks and inherited pipe writers. Fixed shell scripts appear only as controlled lifecycle fixtures in tests; selected user paths are passed as separate arguments, never interpolated into script text.
 
-UI tests exercise real sidebar clicks, shortcuts, Settings, window reopening and appearance persistence. The runtime UI test selects `/usr/bin/printf` through NSOpenPanel, verifies the real process's failed version result and checks that cancelling a later picker preserves that result. It does not substitute a fake successful Wine installation.
+UI tests exercise real sidebar clicks, shortcuts, Settings, window reopening and appearance persistence. The system-tool UI test selects `/usr/bin/printf` through NSOpenPanel, verifies the real process's failed version result and checks that cancelling a later picker preserves that result.
 
-The native build and runtime experiments use an arm64 Mac with Xcode 27.2, Swift 6.4.2 and macOS 27.2.1. The pretty-ui checker does not support Swift files; native states are inspected through actual windows and test attachments. The existing native design, light/dark appearance, branding and MIT licence remain in place.
+Run `./script/test_runtime.sh` for both suites including the ARM64 integration test. The script compiles the local fixture in a unique private directory, verifies its signature, creates two alternate names for failure and cancellation, and removes the files on exit. Only the UI test reads the fixture directory from the test runner environment. Without staging, that case skips. To focus on it, pass `-only-testing:AmphoraUITests/ShellUITests/testExternalARM64Probe`.
 
-The final run passed 31 Swift Testing tests and five XCTest UI tests, with zero failures. Parameterized inputs expand these 36 reported tests into 50 runs in the result summary. The final build-and-run script also succeeded. Native inspection confirmed the current external-fixture failure diagnostic, and screenshots cover both appearances and the real system-tool failure.
-
-The milestone's validation commands, run from the repository root, are:
-
-```sh
-./script/build_and_run.sh --verify
-xcodebuild -project Amphora.xcodeproj -scheme Amphora \
-  -configuration Debug -destination 'platform=macOS,arch=arm64' \
-  -derivedDataPath DerivedData \
-  -resultBundlePath /private/tmp/amphora-runtime-final.xcresult test
-```
-
-The standalone diagnostic was compiled from the same `Amphora/Runtime` sources using `xcrun swiftc -swift-version 6 -parse-as-library`; its main function called WineRuntimeDetector.validate with the fixture URL. It was a temporary diagnostic, not an alternative shipped app or sandbox workaround.
+The picker test checks the exact stdout version on success, both streams on exit 23 and cancellation of a slow invocation. The runner tests independently check launch failure and child termination by PID. The fixture only accepts `--version`. Its output deliberately resembles Wine to exercise the parser.
 
 Manually verify appearance, VoiceOver reading order, full keyboard access, increased contrast, reduced transparency, window resizing and system appearance changes on the minimum supported macOS version. Build success on a newer SDK does not prove those behaviours on macOS 15. No game, runtime or graphics behaviour can be validated by these foundation tests.

@@ -1,10 +1,24 @@
 import Darwin
 import Foundation
+import Security
 import Testing
 @testable import Amphora
 
 struct FoundationProcessRunnerTests {
     private let runner = FoundationProcessRunner()
+
+    @Test func hostKeepsSandboxAndScopedRuntimeAccess() throws {
+        let task = try #require(SecTaskCreateFromSelf(nil))
+        let key = "com.apple.security.temporary-exception.files.home-relative-path"
+        func entitlement(_ name: String) -> Any? {
+            SecTaskCopyValueForEntitlement(task, name as CFString, nil)
+        }
+        #expect(entitlement("com.apple.security.app-sandbox") as? Bool == true)
+        #expect(entitlement(key + ".read-only") as? [String] == [
+            "/Library/Application Support/io.github.louisboii747.Amphora/Runtimes/"
+        ])
+        #expect(entitlement(key + ".read-write") == nil)
+    }
 
     @Test func passesArgumentsLiterally() async throws {
         let literal = "a path with spaces ; $(not-a-command) ' quoted"

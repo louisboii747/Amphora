@@ -28,7 +28,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Amphora is at the beginning of development.** This repository contains a native macOS shell, appearance settings and an experimental Wine executable version check. Arbitrary external Wine execution is not established under the current App Sandbox, and no Wine build or downloadable release is included. Everything described below is a design goal unless explicitly marked as implemented. No game compatibility claims have been tested or established.
+> **Amphora is at the beginning of development.** This repository contains a native macOS shell, appearance settings and an experimental Wine executable version check. The sandboxed app has run an external ARM64 test fixture from one scoped directory. Real Wine remains untested. No Wine build or downloadable release is included. Everything described below is a design goal unless explicitly marked as implemented. No game compatibility claims have been tested or established.
 
 ## The idea
 
@@ -108,7 +108,7 @@ Amphora will be developed in small, reviewable steps. A milestone is complete on
 | :--- | :--- | :--- |
 | Project foundation | Establish the repository, document the direction, and agree on the first architecture decisions. | Implemented |
 | Native app shell | Create a minimal macOS application with a clear separation between interface and runtime management. | Implemented; manual accessibility and macOS 15 verification remain |
-| Runtime detection and validation | Select an executable, inspect the file and attempt a bounded version command with meaningful results. | Implemented as an experimental check; external execution is restricted and real Wine remains unverified |
+| Runtime detection and validation | Select an executable, inspect the file and attempt a bounded version command with meaningful results. | Experimental check implemented. ARM64 fixture verified in a scoped directory. Real Wine unverified |
 | First Windows executable | Install or select a Wine runtime, launch a basic Windows executable and capture errors reliably. | Planned |
 | Bottle lifecycle | Create, inspect, configure and remove isolated Wine environments safely. | Planned |
 | Game installation and library | Persist installed games and provide a usable launch experience. | Planned |
@@ -169,7 +169,9 @@ In the app, use the sidebar or Command-1, Command-2 and Command-3 to navigate. C
 
 In Settings > Wine Runtime, choose a trusted Wine executable. Amphora checks the selected file and attempts to run it with the single argument `--version`. It reports the recognized version only after a normal, successful exit. Launch errors, unexpected output, signals and failed exits remain unverified. The process has a five-second monitored execution timeout and a 64 KiB limit on each output stream. Cancel and replacement wait for cleanup; normal Quit also waits for the active probe. Selection is session-only and is not saved across app launches.
 
-App Sandbox remains enabled. The added permission is read-only access to files chosen through the native picker. This is not general execution permission: a local executable fixture ran through the same service in a separate command-line diagnostic, but failed to launch after selection in the sandboxed app with a misleading file-not-found error. A system executable did launch and its real failed version command was captured correctly. This is a documented integration blocker for arbitrary external Wine executables, not a working Wine/game integration. No actual Wine binary has been validated. See the [runtime architecture and validation record](docs/ARCHITECTURE.md#runtime-selection-and-validation) for exact observations and limits.
+App Sandbox remains enabled. A temporary read-only exception covers `~/Library/Application Support/io.github.louisboii747.Amphora/Runtimes/`. The ordinary app ran a locally compiled ARM64 fixture there. The same file in `/private/tmp` still failed to launch. The directory grants access to the entire subtree and does not authenticate its contents. Only select code you trust.
+
+Run `./script/test_runtime.sh` from a graphical macOS session for the full suite including the external fixture. The script builds and removes its own temporary fixture. Plain Xcode tests skip that one case. Xcode grants extra access during testing, so follow the [ordinary build verification](docs/ARCHITECTURE.md#sandbox-and-security) when changing sandbox policy.
 
 A version response does not authenticate the executable or establish game compatibility. No runtime is downloaded, copied into the app, re-signed or modified; no bottles or Windows processes are created.
 

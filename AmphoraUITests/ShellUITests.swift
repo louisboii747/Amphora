@@ -2,20 +2,58 @@ import XCTest
 
 @MainActor
 final class ShellUITests: XCTestCase {
-    func testRuntimePickerAndRealProcessFailure() {
+    func testExternalARM64Probe() throws {
+        guard let path = ProcessInfo.processInfo.environment["AMPHORA_FIXTURE_DIR"] else {
+            throw XCTSkip("Run script/test_runtime.sh to stage the ARM64 fixture")
+        }
+        let directory = URL(filePath: path)
+        let fixture = directory.appending(path: "wine fixture")
+        let failure = directory.appending(path: "failure")
+        let slow = directory.appending(path: "slow")
+
         let app = XCUIApplication()
         app.launch()
+        defer { app.terminate() }
         app.typeKey(",", modifierFlags: .command)
+        choose(fixture.path, in: app)
+        XCTAssertTrue(app.staticTexts["runtime.checked"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["wine-0.0.0 (Amphora ARM64 fixture)"].exists)
+        let screenshot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        screenshot.name = "External ARM64 fixture"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        choose(failure.path, in: app)
+        let message = app.staticTexts["runtime.error"]
+        XCTAssertTrue(message.waitForExistence(timeout: 8))
+        let description = [message.label, message.value as? String ?? ""].joined(separator: " ")
+        for expected in ["exited with status 23", "fixture stdout", "fixture stderr"] {
+            XCTAssertTrue(description.contains(expected), description)
+        }
+
+        choose(slow.path, in: app)
+        app.buttons["runtime.cancel"].click()
+        XCTAssertTrue(app.staticTexts["Version check cancelled"].waitForExistence(timeout: 4))
+    }
+
+    private func choose(_ executable: String, in app: XCUIApplication) {
         app.buttons["runtime.choose"].click()
         let panel = app.windows["open-panel"]
         XCTAssertTrue(panel.waitForExistence(timeout: 5))
         app.typeKey("g", modifierFlags: [.command, .shift])
         let path = app.textFields["PathTextField"]
         XCTAssertTrue(path.waitForExistence(timeout: 5))
-        path.typeText("/usr/bin/printf")
+        path.typeText(executable)
         app.typeKey(.return, modifierFlags: [])
         panel.buttons["Check Version"].click()
+    }
 
+    func testRuntimePickerAndRealProcessFailure() {
+        let app = XCUIApplication()
+        app.launch()
+        app.typeKey(",", modifierFlags: .command)
+        choose("/usr/bin/printf", in: app)
+        let panel = app.windows["open-panel"]
         XCTAssertTrue(app.staticTexts["runtime.failed"].waitForExistence(timeout: 8))
         let message = app.staticTexts["runtime.error"]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
